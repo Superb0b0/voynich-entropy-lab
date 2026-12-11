@@ -25,7 +25,7 @@ function auditManifest(m) {
     if(!byPage.has(r.page))byPage.set(r.page,[]);byPage.get(r.page).push(r);
     rows.set(r.id,r);prev=r.physical_line;prevPage=r.page;
   }
-  const assigned=new Set();let lastEnd=-1;
+  const assigned=new Set(), blockCurrier=new Map();let lastEnd=-1;
   for(const b of m.blocks){
     need(fields(b,["id","page","status","start","end","close_reason","row_ids"]),"block schema");
     need(isId(b.id)&&isId(b.page)&&!blocks.has(b.id)&&["complete","incomplete","divergent"].includes(b.status),"block identity/status");
@@ -40,6 +40,8 @@ function auditManifest(m) {
       need(a.starts&&z.ends&&b.close_reason==="END_MARKER","complete block markers");
       need(expected.every((r,i)=>r.starts===(i===0)&&r.ends===(i===expected.length-1)),"nested or premature marker");
     }
+    const languages=new Set(expected.filter(r=>r.kind==='P'&&r.token_count>0).map(r=>r.currier));
+    blockCurrier.set(b.id,languages.size===1&&['A','B'].includes([...languages][0]));
     blocks.set(b.id,b);lastEnd=z.physical_line;
   }
   for(const r of rows.values())need(r.block_id===null?!assigned.has(r.id):assigned.has(r.id)&&blocks.has(r.block_id),"dangling membership");
@@ -54,7 +56,7 @@ function auditManifest(m) {
     else if(b.locus_index!==a.locus_index+1)reason="index_gap";
     else if(!a.token_count||!b.token_count)reason="empty_P";
     else if(blocks.get(a.block_id).status!=="complete")reason="unresolved_block";
-    else if(!["A","B"].includes(a.currier)||a.currier!==b.currier)reason="currier";
+    else if(!blockCurrier.get(a.block_id)||!["A","B"].includes(a.currier)||a.currier!==b.currier)reason="currier";
     if(reason)exclusions[reason]++;
     else expectedPairs.add(JSON.stringify([a.id,b.id]));
   }
@@ -77,7 +79,7 @@ function compareManifests(a,b){
   const diff=(x,y)=>{let left=0,right=0,changed=0;for(const [k,v] of x){if(!y.has(k))left++;else if(JSON.stringify(canon(v))!==JSON.stringify(canon(y.get(k))))changed++;}for(const k of y.keys())if(!x.has(k))right++;return {left_only:left,right_only:right,changed};};
   const rows=diff(A.rows,B.rows),blocks=diff(A.blocks,B.blocks),pairs=diff(new Map([...A.pairs].map(k=>[k,true])),new Map([...B.pairs].map(k=>[k,true])));
   const mismatches=[rows,blocks,pairs].reduce((s,d)=>s+d.left_only+d.right_only+d.changed,0);
-  return {scope:"TRAINING_GEOMETRY_AUDIT_ONLY",status:mismatches?"DIFFERENCES":A.summary.unresolved||B.summary.unresolved?"UNRESOLVED_STRUCTURE":"MATCH_UNATTESTED",left:A.summary,right:B.summary,differences:{rows,blocks,pairs},mismatches,gate_ready:false};
+  return {scope:"TRAINING_GEOMETRY_AUDIT_ONLY",status:mismatches?"DIFFERENCES":A.summary.unresolved||B.summary.unresolved?"UNRESOLVED_STRUCTURE":!A.summary.pairs||!B.summary.pairs?"NO_COMPARABLE_PAIRS":"MATCH_UNATTESTED",left:A.summary,right:B.summary,differences:{rows,blocks,pairs},mismatches,gate_ready:false};
 }
 function selftest(){
   const row=(id,i,starts,ends)=>({id,page:"synthetic-page",physical_line:i,locus_index:i,kind:"P",currier:"A",starts,ends,token_count:1,token_digest:"a".repeat(64),first_digest:"b".repeat(64),block_id:"b"});
@@ -101,6 +103,8 @@ function selftest(){
   a=fixture();a.transcription="IT2a";reject(()=>compareManifests(fixture(),a));
   a=fixture();a.rows[1].currier="UNKNOWN";a.pairs=[];check(auditManifest(a).summary.exclusions.currier===2);
   a=fixture();a.rows[1].physical_line=3;a.rows[2].physical_line=4;a.pairs=[["y","z"]];check(auditManifest(a).summary.exclusions.physical_gap===1);
+  a=fixture();a.rows[2].currier="B";reject(()=>auditManifest(a));a.pairs=[];check(auditManifest(a).summary.exclusions.currier===2);
+  check(compareManifests(a,a).status==="NO_COMPARABLE_PAIRS");
   return n;
 }
 export {auditManifest,compareManifests,selftest};
