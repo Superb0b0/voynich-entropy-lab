@@ -1,0 +1,25 @@
+# Custodian execution handoff — 2026-12-11
+Status: REFERENCE_PRODUCER_READY_LOCAL_SYNTHETIC; AUTHORIZED_INPUTS_AND_REVIEW_MISSING. W47 remains NOT VERIFIABLE. This is post-cutoff technical certification only.
+
+## Recovery and existing authorization route
+Main workflow .github/workflows/verify.yml (Git blob 1ab1b980a058fd9bf579f8e370f06e4a4ac3b382) defines environment holdout-custodian, restricted condition refs/heads/main and VOY_HOLDOUT_TRUSTED_MAIN, and uses the secret VOY_HOLDOUT_HMAC_KEY in the preparer. Actual configured reviewers, secret availability and branch restrictions have not been independently verified. Do not send the key in chat, issues, or artifacts. Do not dispatch verify.yml to obtain manifests: its downstream job replays archived experiments. No dispatch capability was found in the connected GitHub tools. The repository has an intended custody channel; this is not evidence that the assistant or owner is an independent reviewer.
+
+Main tools/prepare_training_data.py (blob 743e42785c6ebe8cf972060c5728cbd269437b3b) can create a filtered bundle without reading HOLDOUT.md content; it checks its blob metadata. Its PAGE_HEADER recognizes numeric pages only, and the inclusion state is inherited across other lines. Before using a new bundle for this audit, the custodian must verify special/malformed page transitions (including fRos), all included locus/page associations, and scope. No leak is claimed or tested here. Compare the output snapshot digests against the historical W47 pins; a different digest is not automatically equivalent. Do not replace the historical pins. If no exact snapshots can be authorized, create a separately reviewed successor study contract with its own pins, not a change to W47.
+
+## Runbook (restricted workspace under custodian control)
+1. Locate or regenerate the two historical training snapshots using a separately approved preparation-only procedure. Check authorization and provenance, and verify exact SHA-256:
+   - ZL3b: aba161811f3400c6810d43803f7a3ced5243ea29dd862eeb8c9b1ad144a9e38d
+   - IT2a: 44891f0545382e51a09a607d1f62b88dbfb34acb44b4ca7db56001d54b0e1bd3
+   Do not load either original full corpus into the audit worker.
+2. Package reviewed code only, including canonical RC1.2 parser pinned to 8a614436a2d5dc3cb30c282743929aaa21a379d9da7e691b4277c670ce2a91c5. Use isolated execution and a private output directory; no Git credentials or network. Generate a separate private fingerprint key (at least 32 bytes) shared only between the authorized manifest producers; do NOT reuse the holdout HMAC key. Never send the key or detailed manifests to this chat/repository.
+3. Produce the two reference manifests with build_reference_manifest.py:
+```sh
+python build_reference_manifest.py --source ZL3b --snapshot /private/training/ZL3b-n.txt --parser /private/code/ivtff_parser_rc1_2.py --key-file /private/keys/manifest.key --output /private/manifests/ZL3b-reference.json
+python build_reference_manifest.py --source IT2a --snapshot /private/training/IT2a-n.txt --parser /private/code/ivtff_parser_rc1_2.py --key-file /private/keys/manifest.key --output /private/manifests/IT2a-reference.json
+```
+   The producer uses RC1.2 records plus a separate scanner. It retains non-P, empty P, physical positions, and incomplete/divergent blocks. It rejects duplicate or malformed loci, orphan ends, repeated markers, and markers on non-P as conservative unresolved conditions; a real failure is a review item, not permission to drop records. It uses HMAC-SHA256 with domain b'first' or b'stream', NUL separator, compact ensure_ascii JSON of the token or ordered token array. Output contains private training IDs/fingerprints, is created exclusively with mode 0600, and must remain with the custodian.
+4. An independent producer/reviewer supplies the two candidate manifests and historical EXP-SEQ-05 training geometry (five total). Use the same reviewed normalization and fingerprint method, but independent extraction logic; do not generate candidates by copying references. Compare exact authenticated bytes through verify_training_manifests.py as specified in TRAINING_MANIFEST_HANDOFF.md. Return only reviewed aggregate differences, pair counts, hash commitments, and authorization/limitations. No scientific endpoint, no protected identifiers.
+5. The custodian and reviewer document a decision before any new study freeze. An unresolved real-data exception or missing authorization is not PASS. W47 gate remains unchanged regardless of this outcome.
+
+## Verified local evidence
+build_reference_manifest.py commit 5804b810ef4616fd4089a6f88d23b36161d14202; Git blob 584736b593b770f561c13c8fc88fa5797051acde; SHA-256 9a76c44973b347feea5afca5ef52df810caacb4e9e406ea932749d1a2285c515. Executed locally with Python 3.13.5: python build_reference_manifest.py --selftest; 5 synthetic expectations passed. The published blob matches tested bytes. No real snapshot, key, parser execution on manuscript data, CI, or protected data was used in this turn. Real IVTFF completeness, interoperability with independent producer, production isolation, and authorization remain pending.
