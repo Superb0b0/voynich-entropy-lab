@@ -1,0 +1,61 @@
+# Deployment candidate ONLY: not an active workflow.
+# Copy to .github/workflows/w47-successor-partition-check.yml on trusted main
+# via normal protected integration after reviewing the two-file change.
+# Never modify the historical W47 workflow or the existing 008 replay workflow.
+name: Successor training partition nonintersection
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    environment: holdout-custodian
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /research/w47-postcutoff/verify_partition_disjointness.py
+            /policy/holdout_page_hmac_manifest.json
+          sparse-checkout-cone-mode: false
+      - name: Check approved code and absence of protected files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e HOLDOUT.md
+          test ! -e data/ZL3b-n.txt
+          test ! -e data/IT2a-n.txt
+          echo '98f88cb876124994764fb15454b0106bccd263ff65b42f1c9e41ef7f18f9cdd1  research/w47-postcutoff/verify_partition_disjointness.py' | sha256sum -c -
+          python3 research/w47-postcutoff/verify_partition_disjointness.py --selftest
+      - name: Recover exact historical training archive only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16545189443/zip" > "$RUNNER_TEMP/w47-training.zip"
+          echo "13703a3b71ae72c94e945cc6b33cc7ff2e6c140404ad22584314dd08604184da  $RUNNER_TEMP/w47-training.zip" | sha256sum -c -
+      - name: Compute overlap counts only
+        env:
+          VOY_HOLDOUT_HMAC_KEY: ${{ secrets.VOY_HOLDOUT_HMAC_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e HOLDOUT.md
+          blob=$(git ls-tree HEAD -- HOLDOUT.md | awk '{print $3}')
+          test -n "$blob"
+          python3 research/w47-postcutoff/verify_partition_disjointness.py --archive "$RUNNER_TEMP/w47-training.zip" --policy policy/holdout_page_hmac_manifest.json --holdout-blob "$blob"
+      - name: Remove temporary training archive
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/w47-training.zip"
+
+# A green job with ZERO_OVERLAP_CONDITIONAL_ON_AUTHENTICATED_KEY is only
+# a conditional membership check. Custodian must attest authentic key continuity.
+# No automatic promotion, no science, no change to global trusted-main variable.
+# Artifact expires 2026-12-16T16:53:27Z; fail closed if unavailable.
